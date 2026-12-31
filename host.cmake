@@ -26,6 +26,13 @@ target_link_libraries(pkgj_cli
   libzip::zip
 )
 
+# Unit tests, run with (inside ci/buildhost/):
+#   ninja pkgj_utf8_test && ctest --output-on-failure
+enable_testing()
+add_executable(pkgj_utf8_test tests/utf8_test.cpp)
+target_include_directories(pkgj_utf8_test PRIVATE src/)
+add_test(NAME utf8 COMMAND pkgj_utf8_test)
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Graphical simulator — pkgj_sim
 #
