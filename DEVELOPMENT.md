@@ -288,6 +288,13 @@ curl -L "https://raw.githubusercontent.com/txy7795679/PSVITA-PKGJ-DATADB/refs/he
 BGDL, installation, update checks, and Vita-only kernel/plugin behavior are
 stubbed.
 
+Unit tests live in `tests/` and run on the host:
+
+```bash
+cd ci/buildhost
+ninja pkgj_utf8_test && ctest --output-on-failure
+```
+
 ## 6. Vita install/debug cycle
 
 Install the VPK with VitaShell, or send just the executable to an already

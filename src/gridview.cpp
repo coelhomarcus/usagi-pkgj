@@ -5,6 +5,7 @@
 #include "imagefetcher.hpp"
 #include "imgui.hpp"
 #include "regionflag.hpp"
+#include "utf8.hpp"
 extern "C"
 {
 #include "style.h"
@@ -192,7 +193,7 @@ std::string truncate_to_width(const std::string& text, float max_w)
     std::string s = text;
     while (!s.empty() &&
            ImGui::CalcTextSize((s + "...").c_str()).x > max_w)
-        s.pop_back();
+        pkgi_utf8_pop_back(s);
     return s.empty() ? s : s + "...";
 }
 

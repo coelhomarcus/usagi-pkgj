@@ -1767,56 +1767,76 @@ int main()
         io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
 
         // Build and load the texture atlas into a texture
-        uint32_t* pixels = NULL;
         int width, height;
 #ifndef PKGI_SIMULATOR
-        auto build_imgui_ranges =
-                [](const ImWchar* base_ranges, ImVector<ImWchar>& ranges)
-        {
-            ImFontGlyphRangesBuilder builder;
-            builder.AddRanges(base_ranges);
-            builder.AddChar(0x2573); // cross
-            builder.AddChar(0x25CB); // circle
-            builder.AddChar(0x25B3); // triangle
-            builder.AddChar(0x25A1); // square
-            builder.BuildRanges(&ranges);
+        // Titles can use any character, so list whole Unicode blocks: ImGui
+        // skips the code points a font has no glyph for, which bounds the atlas
+        // by the contents of the font. GetGlyphRangesJapanese() only has ~3000
+        // common kanji and no symbols like U+2606 (star) or U+266A (note).
+        static const ImWchar latin_ranges[] = {
+                0x0020, 0x00FF, // Basic Latin, Latin-1 Supplement
+                0x0100, 0x017F, // Latin Extended-A
+                0x2010, 0x201F, // Dashes, quotation marks
+                0x2122, 0x2122, // Trade mark sign
+                0x2573, 0x2573, // cross
+                0x25A1, 0x25A1, // square
+                0x25B3, 0x25B3, // triangle
+                0x25CB, 0x25CB, // circle
+                0,
         };
-
-        ImVector<ImWchar> latin_ranges;
-        ImVector<ImWchar> japanese_ranges;
-        build_imgui_ranges(io.Fonts->GetGlyphRangesDefault(), latin_ranges);
+        // Merged after the Latin font, which wins for the glyphs it provides.
+        static const ImWchar japanese_ranges[] = {
+                0x0020, 0x00FF, // Basic Latin, Latin-1 Supplement
+                0x0100, 0x017F, // Latin Extended-A
+                0x0370, 0x04FF, // Greek, Cyrillic
+                0x2010, 0x27BF, // Punctuation, symbols, arrows, dingbats
+                0x3000, 0x30FF, // CJK punctuation, Hiragana, Katakana
+                0x31F0, 0x31FF, // Katakana Phonetic Extensions
+                0x4E00, 0x9FFF, // CJK Unified Ideographs
+                0xF900, 0xFAFF, // CJK Compatibility Ideographs
+                0xFF00, 0xFFEF, // Halfwidth and Fullwidth Forms
+                0xFFFD, 0xFFFD, // Replacement character
+                0,
+        };
         if (!io.Fonts->AddFontFromFileTTF(
                     "sa0:/data/font/pvf/ltn0.pvf",
                     20.0f,
                     0,
-                    latin_ranges.Data))
+                    latin_ranges))
             throw std::runtime_error("failed to load ltn0.pvf");
         {
             ImFontConfig merge_cfg;
             merge_cfg.MergeMode = true;
-            build_imgui_ranges(
-                    io.Fonts->GetGlyphRangesJapanese(),
-                    japanese_ranges);
+            // The default of 3 would triple the atlas size, and could exceed
+            // the 4096x4096 texture limit with this many glyphs.
+            merge_cfg.OversampleH = 1;
             io.Fonts->AddFontFromFileTTF(
                     "sa0:/data/font/pvf/jpn0.pvf",
                     20.0f,
                     &merge_cfg,
-                    japanese_ranges.Data);
+                    japanese_ranges);
         }
-#endif
-        io.Fonts->GetTexDataAsRGBA32((uint8_t**)&pixels, &width, &height);
-#ifndef PKGI_SIMULATOR
-        vita2d_texture* font_texture =
-                vita2d_create_empty_texture(width, height);
-        const auto stride = vita2d_texture_get_stride(font_texture) / 4;
-        auto texture_data = (uint32_t*)vita2d_texture_get_datap(font_texture);
+
+        // Glyphs only need an alpha channel: a single-channel texture takes a
+        // quarter of the memory of an RGBA one. R111 samples it as white.
+        io.Fonts->Flags |= ImFontAtlasFlags_NoPowerOfTwoHeight;
+        uint8_t* pixels = NULL;
+        io.Fonts->GetTexDataAsAlpha8(&pixels, &width, &height);
+        vita2d_texture* font_texture = vita2d_create_empty_texture_format(
+                width, height, SCE_GXM_TEXTURE_FORMAT_U8_R111);
+        if (!font_texture)
+            throw std::runtime_error("failed to create font texture");
+        const auto stride = vita2d_texture_get_stride(font_texture);
+        auto texture_data = (uint8_t*)vita2d_texture_get_datap(font_texture);
 
         for (auto y = 0; y < height; ++y)
-            for (auto x = 0; x < width; ++x)
-                texture_data[y * stride + x] = pixels[y * width + x];
+            memcpy(texture_data + y * stride, pixels + y * width, width);
 
+        io.Fonts->ClearTexData();
         io.Fonts->TexID = font_texture;
 #else // PKGI_SIMULATOR
+        uint32_t* pixels = NULL;
+        io.Fonts->GetTexDataAsRGBA32((uint8_t**)&pixels, &width, &height);
         io.Fonts->TexID = reinterpret_cast<ImTextureID>(
                 sim_create_font_texture(pixels, width, height));
 #endif // PKGI_SIMULATOR
